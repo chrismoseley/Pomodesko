@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pomodesko</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-phase="raise">
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">Pomodesko</div>
+        <div class="topbar-actions">
+          <span id="round-label" class="round-label">Round 1</span>
+          <button id="notify-button" class="ghost-button" type="button" aria-pressed="false">
+            Enable notifications
+          </button>
+          <button id="sound-toggle" class="ghost-button" type="button" aria-pressed="true">
+            Sound on
+          </button>
+        </div>
+      </header>
+
+      <main class="timer-card">
+        <p id="phase-kicker" class="kicker">Standing focus · 15 min</p>
+        <h1 id="instruction" class="instruction">Raise desk</h1>
+        <p id="time-display" class="time" role="timer">15:00</p>
+        <div
+          id="progress"
+          class="progress"
+          role="progressbar"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+          aria-label="Time elapsed in this block"
+        >
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <div class="controls">
+          <button id="start-button" class="start-button" type="button">
+            Start
+          </button>
+        </div>
+        <div class="secondary-controls">
+          <button id="skip-button" class="text-button" type="button">Skip</button>
+          <button id="reset-button" class="text-button" type="button">Reset</button>
+        </div>
+      </main>
+
+      <p id="up-next" class="up-next"></p>
+      <ol id="cycle-list" class="cycle-list" aria-label="This round"></ol>
+
+      <div class="schedule-bar">
+        <button
+          id="schedule-toggle"
+          class="text-button"
+          type="button"
+          aria-expanded="false"
+          aria-controls="schedule-editor"
+        >
+          Edit schedule
+        </button>
+      </div>
+      <div id="schedule-editor" class="schedule-editor" hidden>
+        <ol id="schedule-rows" class="schedule-rows"></ol>
+        <div class="schedule-actions">
+          <button id="add-block" class="ghost-button" type="button">Add block</button>
+          <button id="restore-schedule" class="text-button" type="button">Restore default</button>
+        </div>
+      </div>
+
+      <label class="option">
+        <input id="auto-start" type="checkbox" checked />
+        <span>Auto-start breaks and focus. Raising or lowering the desk always waits.</span>
+      </label>
+
+      <p id="notification-note" class="note" hidden></p>
+      <p class="hint">Space starts and pauses. The tab title keeps the countdown.</p>
+      <p id="live-region" class="visually-hidden" aria-live="assertive"></p>
+    </div>
+    <script src="app.js"></script>
+  </body>
+</html>
