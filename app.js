@@ -81,15 +81,14 @@ function minutesLabel(minutes) {
 
 function defaultBlocks() {
   return [
-    { id: "raise-15", type: "raise", minutes: 15 },
-    { id: "lower-10", type: "lower", minutes: 10 },
-    { id: "break-1", type: "break", minutes: 5 },
     { id: "focus-1", type: "focus", minutes: 25 },
-    { id: "break-2", type: "break", minutes: 5 },
+    { id: "break-1", type: "break", minutes: 5 },
     { id: "focus-2", type: "focus", minutes: 25 },
+    { id: "break-2", type: "break", minutes: 5 },
+    { id: "raise-25", type: "raise", minutes: 25 },
     { id: "break-3", type: "break", minutes: 5 },
     { id: "focus-3", type: "focus", minutes: 25 },
-    { id: "break-4", type: "break", minutes: 5 },
+    { id: "break-4", type: "break", minutes: 30 },
   ];
 }
 
