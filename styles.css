@@ -230,8 +230,9 @@ body[data-phase="lower"] .instruction {
   min-width: 148px;
   padding: 6px;
   border-radius: 4px;
-  background: rgba(0, 0, 0, 0.28);
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.18);
+  background: color-mix(in srgb, var(--bg) 32%, #121212);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.28);
 }
 
 .reset-menu-panel[hidden] {
