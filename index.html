@@ -7,7 +7,7 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="styles.css" />
   </head>
-  <body data-phase="raise">
+  <body data-phase="focus">
     <div class="app">
       <header class="topbar">
         <div class="brand">Pomodesko</div>
@@ -23,9 +23,9 @@
       </header>
 
       <main class="timer-card">
-        <p id="phase-kicker" class="kicker">Standing focus · 15 min</p>
-        <h1 id="instruction" class="instruction">Raise desk</h1>
-        <p id="time-display" class="time" role="timer">15:00</p>
+        <p id="phase-kicker" class="kicker">Focus · 25 min</p>
+        <h1 id="instruction" class="instruction">Focus</h1>
+        <p id="time-display" class="time" role="timer">25:00</p>
         <div
           id="progress"
           class="progress"
@@ -44,7 +44,26 @@
         </div>
         <div class="secondary-controls">
           <button id="skip-button" class="text-button" type="button">Skip</button>
-          <button id="reset-button" class="text-button" type="button">Reset</button>
+          <div class="reset-menu">
+            <button
+              id="reset-button"
+              class="text-button"
+              type="button"
+              aria-expanded="false"
+              aria-haspopup="menu"
+              aria-controls="reset-menu-panel"
+            >
+              Reset
+            </button>
+            <div id="reset-menu-panel" class="reset-menu-panel" role="menu" hidden>
+              <button id="reset-step-button" class="reset-menu-item" type="button" role="menuitem">
+                Reset Step
+              </button>
+              <button id="reset-cycle-button" class="reset-menu-item" type="button" role="menuitem">
+                Reset Cycle
+              </button>
+            </div>
+          </div>
         </div>
       </main>
 
