@@ -1,5 +1,7 @@
 const STORAGE_KEY = "pomodesko-state";
 const SCHEDULE_KEY = "pomodesko-schedule";
+const DEFAULTS_REVISION_KEY = "pomodesko-defaults-revision";
+const DEFAULTS_REVISION = 2;
 const TICK_MS = 250;
 const AWAY_THRESHOLD_MS = 2 * 60 * 1000;
 const RESET_CONFIRM_MS = 3000;
@@ -55,6 +57,9 @@ const progressFill = document.querySelector("#progress-fill");
 const startButton = document.querySelector("#start-button");
 const skipButton = document.querySelector("#skip-button");
 const resetButton = document.querySelector("#reset-button");
+const resetMenuPanel = document.querySelector("#reset-menu-panel");
+const resetStepButton = document.querySelector("#reset-step-button");
+const resetCycleButton = document.querySelector("#reset-cycle-button");
 const roundLabel = document.querySelector("#round-label");
 const soundToggle = document.querySelector("#sound-toggle");
 const upNext = document.querySelector("#up-next");
@@ -72,8 +77,9 @@ let phases = buildPhases(defaultBlocks());
 let state = freshState();
 let audioContext = null;
 let paintedPhaseIndex = -1;
-let resetIsArmed = false;
+let resetCycleIsArmed = false;
 let resetConfirmTimeoutId = 0;
+let resetMenuIsOpen = false;
 
 function minutesLabel(minutes) {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
@@ -90,6 +96,46 @@ function defaultBlocks() {
     { id: "focus-3", type: "focus", minutes: 25 },
     { id: "break-4", type: "break", minutes: 30 },
   ];
+}
+
+function legacyDefaultBlocks() {
+  return [
+    { id: "raise-15", type: "raise", minutes: 15 },
+    { id: "lower-10", type: "lower", minutes: 10 },
+    { id: "break-1", type: "break", minutes: 5 },
+    { id: "focus-1", type: "focus", minutes: 25 },
+    { id: "break-2", type: "break", minutes: 5 },
+    { id: "focus-2", type: "focus", minutes: 25 },
+    { id: "break-3", type: "break", minutes: 5 },
+    { id: "focus-3", type: "focus", minutes: 25 },
+    { id: "break-4", type: "break", minutes: 5 },
+  ];
+}
+
+function blocksMatch(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  return left.every((block, index) => {
+    const other = right[index];
+    return block.id === other.id && block.type === other.type && block.minutes === other.minutes;
+  });
+}
+
+function readDefaultsRevision() {
+  try {
+    const raw = localStorage.getItem(DEFAULTS_REVISION_KEY);
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) ? parsed : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeDefaultsRevision(revision) {
+  try {
+    localStorage.setItem(DEFAULTS_REVISION_KEY, String(revision));
+  } catch {
+    // Storage can be blocked.
+  }
 }
 
 function createPhaseId() {
@@ -154,17 +200,42 @@ function normalizeBlock(block, seenIds) {
   return { id, type: block.type, minutes: block.minutes };
 }
 
+function parseStoredBlocks(raw) {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  if (!parsed || !Array.isArray(parsed.blocks)) return null;
+  const seenIds = new Set();
+  const blocks = parsed.blocks.map((block) => normalizeBlock(block, seenIds)).filter(Boolean);
+  return blocks.length > 0 ? blocks : null;
+}
+
 function loadSchedule() {
   try {
-    const raw = localStorage.getItem(SCHEDULE_KEY);
-    if (!raw) return buildPhases(defaultBlocks());
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.blocks)) return buildPhases(defaultBlocks());
-    const seenIds = new Set();
-    const blocks = parsed.blocks.map((block) => normalizeBlock(block, seenIds)).filter(Boolean);
-    if (blocks.length === 0) return buildPhases(defaultBlocks());
-    return buildPhases(blocks);
+    const storedBlocks = parseStoredBlocks(localStorage.getItem(SCHEDULE_KEY));
+    const revision = readDefaultsRevision();
+    const defaults = defaultBlocks();
+
+    if (!storedBlocks) {
+      writeDefaultsRevision(DEFAULTS_REVISION);
+      return buildPhases(defaults);
+    }
+
+    // Old installs kept the previous raise-first default in localStorage after the
+    // schedule changed. Treat that stored default as stale and move to the new one.
+    if (revision < DEFAULTS_REVISION && blocksMatch(storedBlocks, legacyDefaultBlocks())) {
+      writeDefaultsRevision(DEFAULTS_REVISION);
+      try {
+        localStorage.removeItem(SCHEDULE_KEY);
+      } catch {
+        // Storage can be blocked.
+      }
+      return buildPhases(defaults);
+    }
+
+    if (revision < DEFAULTS_REVISION) writeDefaultsRevision(DEFAULTS_REVISION);
+    return buildPhases(storedBlocks);
   } catch {
+    writeDefaultsRevision(DEFAULTS_REVISION);
     return buildPhases(defaultBlocks());
   }
 }
@@ -213,6 +284,22 @@ function loadState() {
     if (!raw) return freshState();
     const parsed = JSON.parse(raw);
     if (!isUsableSnapshot(parsed)) return freshState();
+
+    const phaseIdStillExists =
+      typeof parsed.phaseId === "string" && phases.some((phase) => phase.id === parsed.phaseId);
+
+    // After the default schedule changed, old snapshots often pointed at raise-15 /
+    // lower-10 (or an index into the old order). Those phases are gone, so start
+    // clean instead of mapping a stale index onto the new cycle.
+    if (!phaseIdStillExists) {
+      const sound = typeof parsed.sound === "boolean" ? parsed.sound : true;
+      const autoStart = typeof parsed.autoStart === "boolean" ? parsed.autoStart : true;
+      const next = freshState();
+      next.sound = sound;
+      next.autoStart = autoStart;
+      return next;
+    }
+
     parsed.phaseIndex = resolvePhaseIndex(parsed);
     parsed.phaseId = phases[parsed.phaseIndex].id;
     if (!parsed.running) {
@@ -340,21 +427,59 @@ function skipPhase() {
   announcePhase(nextPhase);
 }
 
+function closeResetMenu() {
+  resetMenuIsOpen = false;
+  resetMenuPanel.hidden = true;
+  resetButton.setAttribute("aria-expanded", "false");
+}
+
+function openResetMenu() {
+  resetMenuIsOpen = true;
+  resetMenuPanel.hidden = false;
+  resetButton.setAttribute("aria-expanded", "true");
+  disarmResetCycleConfirm();
+}
+
+function toggleResetMenu() {
+  if (resetMenuIsOpen) {
+    closeResetMenu();
+    return;
+  }
+  openResetMenu();
+}
+
+function disarmResetCycleConfirm() {
+  window.clearTimeout(resetConfirmTimeoutId);
+  resetCycleIsArmed = false;
+  resetCycleButton.textContent = "Reset Cycle";
+}
+
+function resetStep() {
+  closeResetMenu();
+  disarmResetCycleConfirm();
+  const phase = currentPhase();
+  const durationMs = phaseDurationMs(phase);
+  state.running = false;
+  state.endsAt = null;
+  state.remainingMs = durationMs;
+  persist();
+  render();
+  liveRegion.textContent = `Step reset. ${phase.instruction} is back to ${formatClock(durationMs)}.`;
+}
+
 function resetCycle() {
-  if (!resetIsArmed) {
-    resetIsArmed = true;
-    resetButton.textContent = "Reset cycle?";
+  if (!resetCycleIsArmed) {
+    resetCycleIsArmed = true;
+    resetCycleButton.textContent = "Reset cycle?";
     window.clearTimeout(resetConfirmTimeoutId);
     resetConfirmTimeoutId = window.setTimeout(() => {
-      resetIsArmed = false;
-      resetButton.textContent = "Reset";
+      disarmResetCycleConfirm();
     }, RESET_CONFIRM_MS);
     return;
   }
 
-  window.clearTimeout(resetConfirmTimeoutId);
-  resetIsArmed = false;
-  resetButton.textContent = "Reset";
+  disarmResetCycleConfirm();
+  closeResetMenu();
   const sound = state.sound;
   const autoStart = state.autoStart;
   state = freshState();
@@ -363,7 +488,8 @@ function resetCycle() {
   paintedPhaseIndex = -1;
   persist();
   render();
-  liveRegion.textContent = "Cycle reset. Raise your desk when you start.";
+  const firstPhase = phases[0];
+  liveRegion.textContent = `Cycle reset. ${firstPhase.instruction} is ready when you start.`;
 }
 
 function rememberScheduleEdit() {
@@ -802,7 +928,38 @@ function onTick() {
 function bindEvents() {
   startButton.addEventListener("click", toggleTimer);
   skipButton.addEventListener("click", skipPhase);
-  resetButton.addEventListener("click", resetCycle);
+  resetButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleResetMenu();
+  });
+  resetStepButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    resetStep();
+  });
+  resetCycleButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    resetCycle();
+  });
+  document.addEventListener("click", (event) => {
+    if (!resetMenuIsOpen) return;
+    const target = event.target;
+    if (target instanceof Node && resetButton.parentElement?.contains(target)) return;
+    closeResetMenu();
+    disarmResetCycleConfirm();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && resetMenuIsOpen) {
+      closeResetMenu();
+      disarmResetCycleConfirm();
+      resetButton.focus();
+      return;
+    }
+    if (event.code !== "Space") return;
+    const tag = event.target instanceof Element ? event.target.tagName : "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return;
+    event.preventDefault();
+    toggleTimer();
+  });
   notifyButton.addEventListener("click", enableNotifications);
   scheduleToggle.addEventListener("click", toggleScheduleEditor);
   addBlockButton.addEventListener("click", addBlock);
@@ -816,13 +973,6 @@ function bindEvents() {
   autoStartInput.addEventListener("change", () => {
     state.autoStart = autoStartInput.checked;
     persist();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.code !== "Space") return;
-    const tag = event.target instanceof Element ? event.target.tagName : "";
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A") return;
-    event.preventDefault();
-    toggleTimer();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
